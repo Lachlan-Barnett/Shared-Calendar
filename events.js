@@ -4,18 +4,21 @@
 // ============================================================
 
 const CALENDAR = {
-  title: "Our Calendar",
-  subtitle: "Shared schedule",
+  title: "Japan Holiday",
+  subtitle: "Winter 2027 · Osaka → Sapporo",
   weekStartsOn: 1, // 0 = Sunday, 1 = Monday
 };
 
 // Categories give events their colour. Add/rename as you like.
 const CATEGORIES = {
-  general:   { label: "General",   color: "#4f7cff" },
+  flight:    { label: "Flights",   color: "#1c7ed6" },
+  stay:      { label: "Stays",     color: "#0ca678" },
+  travel:    { label: "Travel",    color: "#7048e8" },
+  sights:    { label: "Sights",    color: "#d6336c" },
   food:      { label: "Food",      color: "#e8590c" },
-  travel:    { label: "Travel",    color: "#2b8a3e" },
-  sights:    { label: "Sights",    color: "#ae3ec9" },
-  important: { label: "Important", color: "#c92a2a" },
+  payment:   { label: "Payments",  color: "#f59f00" },
+  todo:      { label: "To-do",     color: "#c92a2a" },
+  general:   { label: "General",   color: "#868e96" },
 };
 
 // Firebase project settings (Firebase console → Project settings → Your apps → Web app).
