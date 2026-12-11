@@ -20,10 +20,11 @@ const CATEGORIES = {
 
 // Firebase project settings (Firebase console → Project settings → Your apps → Web app).
 // While this is left empty the app runs in "this phone only" test mode.
-const FIREBASE_CONFIG = null;
-// const FIREBASE_CONFIG = {
-//   apiKey: "...",
-//   authDomain: "....firebaseapp.com",
-//   projectId: "...",
-//   appId: "...",
-// };
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDN3VEMzfWs_mhaJFOqWA7t_enNycqIOJU",
+  authDomain: "shared-calendar-626c7.firebaseapp.com",
+  projectId: "shared-calendar-626c7",
+  storageBucket: "shared-calendar-626c7.firebasestorage.app",
+  messagingSenderId: "76023648854",
+  appId: "1:76023648854:web:5198e7a6e9ca0ff88ba1f7"
+};
