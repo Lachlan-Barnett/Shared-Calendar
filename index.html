@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f7cff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Calendar</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --panel: #fff; --text: #1d2130; --muted: #6b7183; --line: #e4e7ef;
+    --accent: #4f7cff; --today: #eef2ff; --danger: #c92a2a; --shadow: 0 1px 3px rgba(20,25,45,.08), 0 8px 24px rgba(20,25,45,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12141b; --panel:#1b1e28; --text:#e8eaf2; --muted:#959bb0; --line:#2a2e3b; --today:#232a45; --danger:#ff6b6b; --shadow: 0 1px 3px rgba(0,0,0,.4); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 96px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+  header .titles { flex: 1 1 auto; min-width: 180px; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .status { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--today); }
+  .status.off { background: #fff3bf; color: #7a5b00; }
+  .controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--danger); margin-right: auto; }
+  .nav { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+  .nav h2 { font-size: 18px; margin: 0 0 0 6px; flex: 1; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .legend button { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+  .legend button.off { opacity: .4; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+  .panel { background: var(--panel); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .dow { padding: 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--line); text-align: center; }
+  .cell { min-height: 108px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px; cursor: pointer; overflow: hidden; }
+  .cell:nth-child(7n) { border-right: 0; }
+  .cell.other { background: color-mix(in srgb, var(--bg) 55%, transparent); }
+  .cell.other .num { color: var(--muted); }
+  .cell.today { background: var(--today); }
+  .num { font-size: 13px; font-weight: 600; padding: 2px 4px; display: inline-block; }
+  .cell.today .num { background: var(--accent); color: #fff; border-radius: 999px; min-width: 22px; text-align: center; }
+  .chip { display: block; font-size: 12px; padding: 2px 6px; margin: 2px 0; border-radius: 5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip.timed { background: transparent !important; color: var(--text); padding-left: 2px; }
+  .chip.timed .dot { margin-right: 4px; }
+  .more { font-size: 11px; color: var(--muted); padding-left: 4px; }
+
+  .agenda { padding: 4px 0; }
+  .aday { display: flex; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .aday:last-child { border-bottom: 0; }
+  .adate { width: 64px; flex: none; text-align: center; }
+  .adate .d { font-size: 24px; font-weight: 700; line-height: 1; }
+  .adate .m { font-size: 12px; color: var(--muted); text-transform: uppercase; }
+  .adate.today .d { color: var(--accent); }
+  .aitems { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .aitem { display: flex; gap: 10px; align-items: baseline; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
+  .aitem:hover { background: var(--today); }
+  .aitem .t { color: var(--muted); font-size: 13px; width: 92px; flex: none; }
+  .aitem .ti { font-weight: 600; }
+  .aitem .loc { color: var(--muted); font-size: 13px; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+
+  .fab { position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); width: 58px; height: 58px; border-radius: 50%; font-size: 30px; line-height: 1; padding: 0;
+         background: var(--accent); border: 0; color: #fff; box-shadow: 0 6px 18px rgba(79,124,255,.45); z-index: 5; }
+
+  .backdrop { position: fixed; inset: 0; background: rgba(10,12,20,.45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+  .backdrop.open { display: flex; }
+  .modal { background: var(--panel); border-radius: 14px; max-width: 460px; width: 100%; padding: 20px; box-shadow: var(--shadow); max-height: 90vh; overflow: auto; }
+  .modal h3 { margin: 0 0 4px; font-size: 19px; display: flex; gap: 10px; align-items: center; }
+  .modal .row { margin-top: 10px; color: var(--muted); }
+  .modal .row b { color: var(--text); font-weight: 600; }
+  .modal .notes { margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .modal .actions { display: flex; gap: 8px; margin-top: 18px; justify-content: flex-end; flex-wrap: wrap; }
+  .modal a { color: var(--accent); overflow-wrap: anywhere; }
+  .daylist .aitem { padding: 8px; }
+
+  form label { display: block; font-size: 13px; color: var(--muted); margin-top: 10px; }
+  form input, form select, form textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  form textarea { min-height: 70px; resize: vertical; }
+  form .two { display: flex; gap: 10px; }
+  form .two > label { flex: 1; min-width: 0; }
+  form .check { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 15px; }
+  form .check input { width: auto; margin: 0; }
+  .hide { display: none !important; }
+
+  @media (max-width: 640px) {
+    .cell { min-height: 58px; padding: 2px; }
+    .chip { display: inline-block; width: 8px; height: 8px; padding: 0; margin: 1px; border-radius: 50%; font-size: 0; }
+    .chip.timed { background: var(--c) !important; }
+    .chip.timed .dot { display: none; }
+    .more { display: none; }
+    .dow { padding: 6px 0; font-size: 11px; }
+    .aday { gap: 10px; padding: 12px 10px; }
+    .adate { width: 48px; }
+    .aitem .t { width: 72px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="titles"><h1 id="title"></h1><div class="sub"><span id="subtitle"></span><span class="status" id="status"></span></div></div>
+    <div class="controls">
+      <button id="vMonth" class="on">Month</button>
+      <button id="vAgenda">Upcoming</button>
+    </div>
+  </header>
+  <div class="nav">
+    <button id="prev" aria-label="Previous">&#8249;</button>
+    <button id="next" aria-label="Next">&#8250;</button>
+    <button id="todayBtn">Today</button>
+    <h2 id="label"></h2>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="panel" id="view"><div class="empty">Loading…</div></div>
+</div>
+<button class="fab" id="addBtn" aria-label="Add event">+</button>
+
+<div class="backdrop" id="backdrop"><div class="modal" id="modal"></div></div>
+
+<script src="events.js"></script>
+<script type="module">
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2, "0");
+  const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmtTime = t => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return `${(h % 12) || 12}${m ? ":" + pad(m) : ""}${h < 12 ? "am" : "pm"}`; };
+  const fmtDate = d => d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const cat = e => CATEGORIES[e.category] || { label: "Other", color: "#868e96" };
+  const spanOf = e => e.end && e.end > e.date ? Math.round((parse(e.end) - parse(e.date)) / 864e5) : 0;
+
+  document.title = CALENDAR.title;
+  $("title").textContent = CALENDAR.title;
+  $("subtitle").textContent = CALENDAR.subtitle || "";
+  const WS = CALENDAR.weekStartsOn ?? 1;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+
+  let cursor = new Date(today.getFullYear(), today.getMonth(), 1);
+  let mode = "month";
+  let EVENTS = [];
+  const hidden = new Set();
+
+  // ---------- data store: Firebase when configured, otherwise this device only ----------
+  const hashKey = new URLSearchParams(location.hash.slice(1)).get("k");
+  if (hashKey) { localStorage.setItem("calKey", hashKey); history.replaceState(null, "", location.pathname); }
+  const calKey = localStorage.getItem("calKey");
+
+  function setStatus(text, off) { $("status").textContent = text; $("status").classList.toggle("off", !!off); }
+
+  let store;
+  if (typeof FIREBASE_CONFIG !== "undefined" && FIREBASE_CONFIG) {
+    if (!calKey) {
+      $("view").innerHTML = `<div class="empty">Open the invite link you were sent to join this calendar.</div>`;
+      $("addBtn").classList.add("hide");
+      throw new Error("no calendar key");
+    }
+    const V = "https://www.gstatic.com/firebasejs/11.0.2/";
+    const { initializeApp } = await import(V + "firebase-app.js");
+    const fs = await import(V + "firebase-firestore.js");
+    const app = initializeApp(FIREBASE_CONFIG);
+    const db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
+    const col = fs.collection(db, "calendars", calKey, "events");
+    store = {
+      subscribe: cb => fs.onSnapshot(col, { includeMetadataChanges: true }, snap => {
+        setStatus(snap.metadata.fromCache ? "Offline – will sync" : "Live", snap.metadata.fromCache);
+        cb(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+      }, err => setStatus("Sync error: " + err.code, true)),
+      save: (id, e) => id ? fs.setDoc(fs.doc(col, id), e) : fs.addDoc(col, e),
+      remove: id => fs.deleteDoc(fs.doc(col, id)),
+    };
+  } else {
+    let listener;
+    const read = () => JSON.parse(localStorage.getItem("localEvents") || "[]");
+    const write = list => { localStorage.setItem("localEvents", JSON.stringify(list)); listener?.(list); };
+    setStatus("Test mode – this device only", true);
+    store = {
+      subscribe: cb => { listener = cb; cb(read()); },
+      save: async (id, e) => { const list = read().filter(x => x.id !== id); list.push({ ...e, id: id || crypto.randomUUID() }); write(list); },
+      remove: async id => write(read().filter(x => x.id !== id)),
+    };
+  }
+
+  // ---------- expand repeats + multi-day events ----------
+  function occurrences(from, to) {
+    const out = [];
+    EVENTS.forEach(e => {
+      if (!e.date || hidden.has(e.category || "")) return;
+      const start = parse(e.date), span = spanOf(e);
+      const until = e.until ? parse(e.until) : null;
+      const step = i => {
+        switch (e.repeat) {
+          case "weekly": return addDays(start, 7 * i);
+          case "fortnightly": return addDays(start, 14 * i);
+          case "monthly": return new Date(start.getFullYear(), start.getMonth() + i, start.getDate());
+          case "yearly": return new Date(start.getFullYear() + i, start.getMonth(), start.getDate());
+          default: return i === 0 ? start : null;
+        }
+      };
+      for (let i = 0; i < 2000; i++) {
+        const s = step(i);
+        if (!s || s > to || (until && s > until)) break;
+        const end = addDays(s, span);
+        if (end < from) continue;
+        out.push({ ...e, start: s, endDate: end, span });
+      }
+    });
+    return out.sort((a, b) => a.start - b.start || (a.time ? 1 : 0) - (b.time ? 1 : 0) || (a.time || "").localeCompare(b.time || ""));
+  }
+
+  function byDay(from, to) {
+    const map = {};
+    for (const o of occurrences(from, to))
+      for (let d = o.start; d <= o.endDate; d = addDays(d, 1))
+        if (d >= from && d <= to) (map[key(d)] ||= []).push(o);
+    return map;
+  }
+
+  function chip(o) {
+    const c = cat(o).color, timed = o.time && !o.span;
+    return `<span class="chip ${timed ? "timed" : ""}" style="--c:${c};background:${c};color:${timed ? "" : "#fff"}" data-id="${o.id}" data-d="${key(o.start)}">`
+      + (timed ? `<span class="dot" style="background:${c}"></span>${fmtTime(o.time)} ` : "") + `${esc(o.title)}</span>`;
+  }
+
+  function renderMonth() {
+    $("label").textContent = cursor.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    const first = addDays(cursor, -((cursor.getDay() - WS + 7) % 7));
+    const map = byDay(first, addDays(first, 41));
+    let html = `<div class="grid">`;
+    for (let i = 0; i < 7; i++) html += `<div class="dow">${addDays(first, i).toLocaleDateString(undefined, { weekday: "short" })}</div>`;
+    for (let i = 0; i < 42; i++) {
+      const d = addDays(first, i), k = key(d), list = map[k] || [];
+      const cls = ["cell", d.getMonth() !== cursor.getMonth() && "other", +d === +today && "today"].filter(Boolean).join(" ");
+      html += `<div class="${cls}" data-day="${k}"><span class="num">${d.getDate()}</span>`
+        + list.slice(0, 3).map(chip).join("") + (list.length > 3 ? `<div class="more">+${list.length - 3} more</div>` : "") + `</div>`;
+    }
+    $("view").innerHTML = html + `</div>`;
+  }
+
+  function agendaRow(o) {
+    const c = cat(o).color, sd = { day: "numeric", month: "short" };
+    const when = o.span ? `${o.start.toLocaleDateString(undefined, sd)} – ${o.endDate.toLocaleDateString(undefined, sd)}`
+      : o.time ? fmtTime(o.time) + (o.endTime ? "–" + fmtTime(o.endTime) : "") : "All day";
+    return `<div class="aitem" data-id="${o.id}" data-d="${key(o.start)}"><span class="dot" style="background:${c}"></span>`
+      + `<span class="t">${when}</span><span><span class="ti">${esc(o.title)}</span>${o.location ? `<br><span class="loc">${esc(o.location)}</span>` : ""}</span></div>`;
+  }
+
+  function renderAgenda() {
+    $("label").textContent = "From " + cursor.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+    const from = cursor, groups = {};
+    for (const o of occurrences(from, addDays(from, 365))) (groups[key(o.start < from ? from : o.start)] ||= []).push(o);
+    const keys = Object.keys(groups).sort().slice(0, 60);
+    $("view").innerHTML = keys.length ? `<div class="agenda">` + keys.map(k => {
+      const d = parse(k);
+      return `<div class="aday"><div class="adate ${+d === +today ? "today" : ""}"><div class="d">${d.getDate()}</div>`
+        + `<div class="m">${d.toLocaleDateString(undefined, { weekday: "short" })} · ${d.toLocaleDateString(undefined, { month: "short" })}</div></div>`
+        + `<div class="aitems">${groups[k].map(agendaRow).join("")}</div></div>`;
+    }).join("") + `</div>` : `<div class="empty">Nothing coming up. Tap + to add something.</div>`;
+  }
+
+  function renderLegend() {
+    const used = new Set(EVENTS.map(e => e.category || ""));
+    $("legend").innerHTML = Object.entries(CATEGORIES).filter(([k]) => used.has(k)).map(([k, c]) =>
+      `<button data-cat="${k}" class="${hidden.has(k) ? "off" : ""}"><span class="dot" style="background:${c.color}"></span>${esc(c.label)}</button>`).join("");
+  }
+
+  function render() {
+    renderLegend();
+    mode === "month" ? renderMonth() : renderAgenda();
+    $("vMonth").classList.toggle("on", mode === "month");
+    $("vAgenda").classList.toggle("on", mode === "agenda");
+  }
+
+  // ---------- modals ----------
+  const isOpen = () => $("backdrop").classList.contains("open");
+  const open = html => { $("modal").innerHTML = html; $("backdrop").classList.add("open"); $("closeBtn") && ($("closeBtn").onclick = close); };
+  const close = () => $("backdrop").classList.remove("open");
+  const mapsLink = loc => /^https?:\/\//.test(loc) ? loc : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(loc);
+
+  function showEvent(id, dayKey) {
+    const e = EVENTS.find(x => x.id === id); if (!e) return;
+    const c = cat(e), s = parse(dayKey), span = spanOf(e);
+    const when = span ? `${fmtDate(s)} → ${fmtDate(addDays(s, span))}`
+      : fmtDate(s) + (e.time ? ` · ${fmtTime(e.time)}${e.endTime ? "–" + fmtTime(e.endTime) : ""}` : " · All day");
+    const rep = e.repeat ? `Repeats ${e.repeat}${e.until ? " until " + parse(e.until).toLocaleDateString() : ""}` : "";
+    open(`<h3><span class="dot" style="background:${c.color};width:12px;height:12px"></span>${esc(e.title)}</h3>
+      <div class="row">${when}</div>
+      ${rep ? `<div class="row">${esc(rep)}</div>` : ""}
+      ${e.location ? `<div class="row">📍 <a href="${esc(mapsLink(e.location))}" target="_blank" rel="noopener">${esc(e.location)}</a></div>` : ""}
+      ${e.notes ? `<div class="notes">${esc(e.notes)}</div>` : ""}
+      ${e.link ? `<div class="row"><a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.link)}</a></div>` : ""}
+      <div class="actions"><button id="editBtn">Edit</button><button id="ics">Add to phone calendar</button><button id="closeBtn">Close</button></div>`);
+    $("ics").onclick = () => downloadIcs(e, s, span);
+    $("editBtn").onclick = () => showForm(e);
+  }
+
+  function showDay(k) {
+    const d = parse(k), list = byDay(d, d)[k] || [];
+    open(`<h3>${fmtDate(d)}</h3><div class="daylist">${list.length ? list.map(agendaRow).join("") : `<div class="row">No events.</div>`}</div>
+      <div class="actions"><button id="addHere" class="primary">+ Add event</button><button id="closeBtn">Close</button></div>`);
+    $("addHere").onclick = () => showForm({ date: k });
+  }
+
+  function showForm(e = {}) {
+    const catOpts = Object.entries(CATEGORIES).map(([k, c]) => `<option value="${k}" ${e.category === k ? "selected" : ""}>${esc(c.label)}</option>`).join("");
+    const repOpts = [["", "Doesn't repeat"], ["weekly", "Weekly"], ["fortnightly", "Fortnightly"], ["monthly", "Monthly"], ["yearly", "Yearly"]]
+      .map(([v, l]) => `<option value="${v}" ${(e.repeat || "") === v ? "selected" : ""}>${l}</option>`).join("");
+    const allDay = !e.time;
+    open(`<h3>${e.id ? "Edit event" : "New event"}</h3>
+      <form id="evForm" autocomplete="off">
+        <label>Title<input name="title" required value="${esc(e.title)}"></label>
+        <div class="two"><label>Date<input type="date" name="date" required value="${esc(e.date || key(today))}"></label>
+          <label>End date (optional)<input type="date" name="end" value="${esc(e.end)}"></label></div>
+        <label class="check"><input type="checkbox" name="allDay" ${allDay ? "checked" : ""}> All day</label>
+        <div class="two" id="times"><label>Start<input type="time" name="time" value="${esc(e.time)}"></label>
+          <label>End<input type="time" name="endTime" value="${esc(e.endTime)}"></label></div>
+        <div class="two"><label>Repeat<select name="repeat">${repOpts}</select></label>
+          <label id="untilWrap">Until<input type="date" name="until" value="${esc(e.until)}"></label></div>
+        <label>Category<select name="category">${catOpts}</select></label>
+        <label>Location / address<input name="location" value="${esc(e.location)}" placeholder="Opens in Google Maps"></label>
+        <label>Notes<textarea name="notes" placeholder="Booking numbers, what to bring…">${esc(e.notes)}</textarea></label>
+        <label>Link<input type="url" name="link" value="${esc(e.link)}" placeholder="https://"></label>
+        <div class="actions">${e.id ? `<button type="button" class="danger" id="delBtn">Delete</button>` : ""}
+          <button type="button" id="closeBtn">Cancel</button><button type="submit" class="primary">Save</button></div>
+      </form>`);
+    const f = $("evForm");
+    const sync = () => { $("times").classList.toggle("hide", f.allDay.checked); $("untilWrap").classList.toggle("hide", !f.repeat.value); };
+    f.allDay.onchange = f.repeat.onchange = sync; sync();
+    f.onsubmit = async ev => {
+      ev.preventDefault();
+      const v = Object.fromEntries(new FormData(f));
+      const out = { title: v.title.trim(), date: v.date, category: v.category };
+      if (v.end && v.end > v.date) out.end = v.end;
+      if (!f.allDay.checked && v.time) { out.time = v.time; if (v.endTime) out.endTime = v.endTime; }
+      if (v.repeat) { out.repeat = v.repeat; if (v.until) out.until = v.until; }
+      for (const k of ["location", "notes", "link"]) if (v[k].trim()) out[k] = v[k].trim();
+      out.updated = Date.now();
+      store.save(e.id, out).catch(err => alert("Couldn't save: " + err.message));
+      close();
+    };
+    if (e.id) $("delBtn").onclick = () => { if (confirm(`Delete "${e.title}"?`)) { store.remove(e.id); close(); } };
+    if (!e.id) f.title.focus();
+  }
+
+  function downloadIcs(e, s, span) {
+    const d = x => key(x).replace(/-/g, ""), t = x => x.replace(":", "") + "00";
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Shared Calendar//EN", "BEGIN:VEVENT",
+      `UID:${d(s)}-${e.id}@shared-calendar`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").split(".")[0]}Z`];
+    if (e.time && !span) {
+      const [h, m] = e.time.split(":");
+      lines.push(`DTSTART:${d(s)}T${t(e.time)}`, `DTEND:${d(s)}T${t(e.endTime || pad((+h + 1) % 24) + ":" + m)}`);
+    } else lines.push(`DTSTART;VALUE=DATE:${d(s)}`, `DTEND;VALUE=DATE:${d(addDays(s, span + 1))}`);
+    const fold = v => String(v).replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/[,;]/g, m => "\\" + m);
+    lines.push(`SUMMARY:${fold(e.title)}`);
+    if (e.location) lines.push(`LOCATION:${fold(e.location)}`);
+    if (e.notes || e.link) lines.push(`DESCRIPTION:${fold([e.notes, e.link].filter(Boolean).join("\n"))}`);
+    lines.push("END:VEVENT", "END:VCALENDAR");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/calendar" }));
+    a.download = (e.title.replace(/[^\w ]+/g, "").trim() || "event") + ".ics";
+    a.click();
+  }
+
+  // ---------- wiring ----------
+  $("view").addEventListener("click", ev => {
+    const item = ev.target.closest("[data-id]");
+    if (item && !(window.innerWidth <= 640 && mode === "month")) return showEvent(item.dataset.id, item.dataset.d);
+    const cell = ev.target.closest("[data-day]");
+    if (cell) showDay(cell.dataset.day);
+  });
+  $("modal").addEventListener("click", ev => {
+    const item = ev.target.closest(".aitem[data-id]");
+    if (item) showEvent(item.dataset.id, item.dataset.d);
+  });
+  $("backdrop").addEventListener("click", ev => { if (ev.target === $("backdrop")) close(); });
+  document.addEventListener("keydown", ev => {
+    if (ev.key === "Escape") close();
+    if (isOpen() || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+    if (ev.key === "ArrowLeft") $("prev").click();
+    if (ev.key === "ArrowRight") $("next").click();
+  });
+  $("legend").addEventListener("click", ev => {
+    const b = ev.target.closest("[data-cat]"); if (!b) return;
+    hidden.has(b.dataset.cat) ? hidden.delete(b.dataset.cat) : hidden.add(b.dataset.cat);
+    render();
+  });
+  const shift = n => { cursor = mode === "month" ? new Date(cursor.getFullYear(), cursor.getMonth() + n, 1) : addDays(cursor, 30 * n); render(); };
+  $("prev").onclick = () => shift(-1);
+  $("next").onclick = () => shift(1);
+  $("todayBtn").onclick = () => { cursor = mode === "month" ? new Date(today.getFullYear(), today.getMonth(), 1) : new Date(today); render(); };
+  $("vMonth").onclick = () => { mode = "month"; cursor = new Date(cursor.getFullYear(), cursor.getMonth(), 1); render(); };
+  $("vAgenda").onclick = () => { mode = "agenda"; cursor = new Date(today); render(); };
+  $("addBtn").onclick = () => showForm();
+
+  if (window.innerWidth <= 640) { mode = "agenda"; cursor = new Date(today); }
+  store.subscribe(list => { EVENTS = list; render(); });
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
