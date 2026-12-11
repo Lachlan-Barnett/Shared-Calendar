@@ -112,6 +112,7 @@
   <header>
     <div class="titles"><h1 id="title"></h1><div class="sub"><span id="subtitle"></span><span class="status" id="status"></span></div></div>
     <div class="controls">
+      <button id="notifBtn" title="Notifications on this phone">🔔 Notify me</button>
       <button id="vMonth" class="on">Month</button>
       <button id="vAgenda">Upcoming</button>
     </div>
@@ -180,6 +181,7 @@
       }, err => setStatus("Sync error: " + err.code, true)),
       save: (id, e) => id ? fs.setDoc(fs.doc(col, id), e) : fs.addDoc(col, e),
       remove: id => fs.deleteDoc(fs.doc(col, id)),
+      saveSub: (id, data) => fs.setDoc(fs.doc(db, "calendars", calKey, "subs", id), data),
     };
   } else {
     let listener;
@@ -192,6 +194,43 @@
       remove: async id => write(read().filter(x => x.id !== id)),
     };
   }
+
+  // ---------- notifications ----------
+  const REMIND_CHOICES = [["", "None"], ["0", "At start time"], ["10", "10 min before"], ["30", "30 min before"], ["60", "1 hour before"],
+    ["120", "2 hours before"], ["180", "3 hours before"], ["1440", "1 day before"], ["custom", "Pick a time…"]];
+  function remindText(e) {
+    if (e.remindAt) { const [d, t] = e.remindAt.split("T"); return `Notification ${parse(d).toLocaleDateString(undefined, { day: "numeric", month: "short" })} at ${fmtTime(t)}`; }
+    if (e.remind === undefined || e.remind === "") return "";
+    const label = REMIND_CHOICES.find(([v]) => v === String(e.remind))?.[1] || `${e.remind} min before`;
+    return "Notification: " + label.toLowerCase() + (e.time ? "" : " (all-day events count from 9am)");
+  }
+
+  const b64ToBytes = s => { const p = (s + "===".slice((s.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/"); return Uint8Array.from(atob(p), c => c.charCodeAt(0)); };
+  async function subId(endpoint) {
+    const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+    return [...new Uint8Array(h)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  async function refreshNotifBtn() {
+    const btn = $("notifBtn");
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !store.saveSub) { btn.classList.add("hide"); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    const on = sub && Notification.permission === "granted";
+    btn.textContent = on ? "🔔 On" : "🔔 Notify me";
+    btn.classList.toggle("on", !!on);
+    if (on) store.saveSub(await subId(sub.endpoint), { sub: JSON.stringify(sub), device: navigator.userAgent.slice(0, 120), seen: Date.now() }).catch(() => {});
+  }
+  $("notifBtn").onclick = async () => {
+    try {
+      if (Notification.permission === "denied") return alert("Notifications are blocked for this site. Allow them in your phone's settings for Chrome / this app, then try again.");
+      if (await Notification.requestPermission() !== "granted") return;
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY) });
+      await store.saveSub(await subId(sub.endpoint), { sub: JSON.stringify(sub), device: navigator.userAgent.slice(0, 120), seen: Date.now() });
+      await refreshNotifBtn();
+      reg.showNotification("Notifications are on 🔔", { body: "You'll get the reminders set on calendar events.", icon: "icon-192.png" });
+    } catch (err) { alert("Couldn't turn on notifications: " + err.message); }
+  };
 
   // ---------- expand repeats + multi-day events ----------
   function occurrences(from, to) {
@@ -299,6 +338,7 @@
     open(`<h3><span class="dot" style="background:${c.color};width:12px;height:12px"></span>${esc(e.title)}</h3>
       <div class="row">${when}</div>
       ${rep ? `<div class="row">${esc(rep)}</div>` : ""}
+      ${remindText(e) ? `<div class="row">🔔 ${esc(remindText(e))}</div>` : ""}
       ${e.location ? `<div class="row">📍 <a href="${esc(mapsLink(e.location))}" target="_blank" rel="noopener">${esc(e.location)}</a></div>` : ""}
       ${e.notes ? `<div class="notes">${esc(e.notes)}</div>` : ""}
       ${e.link ? `<div class="row"><a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.link)}</a></div>` : ""}
@@ -340,6 +380,8 @@
     const catOpts = Object.entries(CATEGORIES).map(([k, c]) => `<option value="${k}" ${e.category === k ? "selected" : ""}>${esc(c.label)}</option>`).join("");
     const repOpts = [["", "Doesn't repeat"], ["weekly", "Weekly"], ["fortnightly", "Fortnightly"], ["monthly", "Monthly"], ["yearly", "Yearly"]]
       .map(([v, l]) => `<option value="${v}" ${(e.repeat || "") === v ? "selected" : ""}>${l}</option>`).join("");
+    const curRemind = e.remindAt ? "custom" : String(e.remind ?? "");
+    const remindOpts = REMIND_CHOICES.map(([v, l]) => `<option value="${v}" ${curRemind === v ? "selected" : ""}>${l}</option>`).join("");
     const allDay = !e.time;
     open(`<h3>${e.id ? "Edit event" : "New event"}</h3>
       <form id="evForm" autocomplete="off">
@@ -351,6 +393,8 @@
           <label>End<input type="time" name="endTime" value="${esc(e.endTime)}"></label></div>
         <div class="two"><label>Repeat<select name="repeat">${repOpts}</select></label>
           <label id="untilWrap">Until<input type="date" name="until" value="${esc(e.until)}"></label></div>
+        <div class="two"><label>Notification<select name="remind">${remindOpts}</select></label>
+          <label id="remindAtWrap">Notify at<input type="datetime-local" name="remindAt" value="${esc(e.remindAt)}"></label></div>
         <label>Category<select name="category">${catOpts}</select></label>
         <label>Location / address<input name="location" value="${esc(e.location)}" placeholder="Opens in Google Maps"></label>
         <label>Notes<textarea name="notes" placeholder="Booking numbers, what to bring…">${esc(e.notes)}</textarea></label>
@@ -359,8 +403,12 @@
           <button type="button" id="closeBtn">Cancel</button><button type="submit" class="primary">Save</button></div>
       </form>`);
     const f = $("evForm");
-    const sync = () => { $("times").classList.toggle("hide", f.allDay.checked); $("untilWrap").classList.toggle("hide", !f.repeat.value); };
-    f.allDay.onchange = f.repeat.onchange = sync; sync();
+    const sync = () => {
+      $("times").classList.toggle("hide", f.allDay.checked);
+      $("untilWrap").classList.toggle("hide", !f.repeat.value);
+      $("remindAtWrap").classList.toggle("hide", f.remind.value !== "custom");
+    };
+    f.allDay.onchange = f.repeat.onchange = f.remind.onchange = sync; sync();
     f.onsubmit = async ev => {
       ev.preventDefault();
       const v = Object.fromEntries(new FormData(f));
@@ -368,6 +416,8 @@
       if (v.end && v.end > v.date) out.end = v.end;
       if (!f.allDay.checked && v.time) { out.time = v.time; if (v.endTime) out.endTime = v.endTime; }
       if (v.repeat) { out.repeat = v.repeat; if (v.until) out.until = v.until; }
+      if (v.remind === "custom") { if (v.remindAt) out.remindAt = v.remindAt; }
+      else if (v.remind !== "") out.remind = v.remind;
       for (const k of ["location", "notes", "link"]) if (v[k].trim()) out[k] = v[k].trim();
       out.updated = Date.now();
       store.save(e.id, out).catch(err => alert("Couldn't save: " + err.message));
@@ -431,7 +481,8 @@
   if (window.innerWidth <= 640) { mode = "agenda"; cursor = new Date(today); }
   store.subscribe(list => { EVENTS = list; render(); });
 
-  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) { navigator.serviceWorker.register("sw.js"); refreshNotifBtn(); }
+  else $("notifBtn").classList.add("hide");
 </script>
 </body>
 </html>

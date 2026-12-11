@@ -7,7 +7,15 @@ const CALENDAR = {
   title: "Japan Holiday",
   subtitle: "Winter 2027 · Osaka → Sapporo",
   weekStartsOn: 1, // 0 = Sunday, 1 = Monday
+  // Which clock reminder times follow. Dates inside a range use that zone, anything else uses homeTimeZone.
+  homeTimeZone: "Australia/Brisbane",
+  timeZones: [
+    { from: "2027-01-13", to: "2027-02-15", zone: "Asia/Tokyo" },
+  ],
 };
+
+// Public half of the push-notification key pair (the private half is a GitHub secret).
+const VAPID_PUBLIC_KEY = "BEaA9qkVGrcKWcaV1jytAG4MvPyCISF7AkdOMEEm_TwxN9t4C0gSJpAQh2U3l8usn_vilEDWXqdxlQUVXtD9RFI";
 
 // Categories give events their colour. Add/rename as you like.
 const CATEGORIES = {
