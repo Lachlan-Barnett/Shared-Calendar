@@ -80,6 +80,9 @@
   .modal .actions { display: flex; gap: 8px; margin-top: 18px; justify-content: flex-end; flex-wrap: wrap; }
   .modal a { color: var(--accent); overflow-wrap: anywhere; }
   .daylist .aitem { padding: 8px; }
+  .dayhead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .dayhead h3 { flex: 1; justify-content: center; text-align: center; font-size: 17px; margin: 0; }
+  .dayhead button { font-size: 22px; line-height: 1; padding: 6px 14px; flex: none; }
 
   form label { display: block; font-size: 13px; color: var(--muted); margin-top: 10px; }
   form input, form select, form textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
@@ -282,7 +285,8 @@
 
   // ---------- modals ----------
   const isOpen = () => $("backdrop").classList.contains("open");
-  const open = html => { $("modal").innerHTML = html; $("backdrop").classList.add("open"); $("closeBtn") && ($("closeBtn").onclick = close); };
+  let dayOpen = null;
+  const open = html => { dayOpen = null; $("modal").innerHTML = html; $("backdrop").classList.add("open"); $("closeBtn") && ($("closeBtn").onclick = close); };
   const close = () => $("backdrop").classList.remove("open");
   const mapsLink = loc => /^https?:\/\//.test(loc) ? loc : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(loc);
 
@@ -305,10 +309,32 @@
 
   function showDay(k) {
     const d = parse(k), list = byDay(d, d)[k] || [];
-    open(`<h3>${fmtDate(d)}</h3><div class="daylist">${list.length ? list.map(agendaRow).join("") : `<div class="row">No events.</div>`}</div>
+    open(`<div class="dayhead"><button id="dayPrev" aria-label="Previous day">&#8249;</button><h3>${fmtDate(d)}</h3><button id="dayNext" aria-label="Next day">&#8250;</button></div>
+      <div class="daylist">${list.length ? list.map(agendaRow).join("") : `<div class="row">No events.</div>`}</div>
       <div class="actions"><button id="addHere" class="primary">+ Add event</button><button id="closeBtn">Close</button></div>`);
+    dayOpen = k;
     $("addHere").onclick = () => showForm({ date: k });
+    $("dayPrev").onclick = () => moveDay(-1);
+    $("dayNext").onclick = () => moveDay(1);
   }
+
+  function moveDay(n) {
+    const nd = addDays(parse(dayOpen), n);
+    if (mode === "month" && (nd.getMonth() !== cursor.getMonth() || nd.getFullYear() !== cursor.getFullYear())) {
+      cursor = new Date(nd.getFullYear(), nd.getMonth(), 1);
+      render();
+    }
+    showDay(key(nd));
+  }
+
+  let touchX = null;
+  $("modal").addEventListener("touchstart", ev => { touchX = dayOpen ? ev.touches[0].clientX : null; }, { passive: true });
+  $("modal").addEventListener("touchend", ev => {
+    if (touchX === null || !dayOpen) return;
+    const dx = ev.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(dx) > 60) moveDay(dx < 0 ? 1 : -1);
+  });
 
   function showForm(e = {}) {
     const catOpts = Object.entries(CATEGORIES).map(([k, c]) => `<option value="${k}" ${e.category === k ? "selected" : ""}>${esc(c.label)}</option>`).join("");
@@ -384,6 +410,7 @@
   $("backdrop").addEventListener("click", ev => { if (ev.target === $("backdrop")) close(); });
   document.addEventListener("keydown", ev => {
     if (ev.key === "Escape") close();
+    if (isOpen() && dayOpen && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) return moveDay(ev.key === "ArrowLeft" ? -1 : 1);
     if (isOpen() || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
     if (ev.key === "ArrowLeft") $("prev").click();
     if (ev.key === "ArrowRight") $("next").click();
